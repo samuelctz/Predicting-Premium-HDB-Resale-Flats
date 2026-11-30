@@ -1,6 +1,6 @@
 # DBA 5106 – Project 2 (Version 2: With Data)
 
-Classification project for DBA 5106, Overfitting in Validation & Calibration (Long Zhao, NUS DAO).
+Classification project for DBA 5106, Overfitting in Validation & Calibration.
 Our team has chosen **Version 2: With Data**.
 
 ---
