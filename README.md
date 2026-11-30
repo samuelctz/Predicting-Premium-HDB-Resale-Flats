@@ -1,125 +1,52 @@
-# DBA 5106 – Project 2 (Version 2: With Data)
+# Predicting Premium HDB Resale Flats
 
-Classification project for DBA 5106, Overfitting in Validation & Calibration.
-Our team has chosen **Version 2: With Data**.
+NUS MSc Business Analytics · DBA5106 Foundations of Business Analytics · Group Project 2
 
----
+## Problem statement
+A property agency in Singapore gets a steady stream of new HDB resale listings. It has limited senior agents and marketing budget, so it needs to decide **at listing time, before the sale price is known**, which flats should get the premium treatment: a senior agent and a paid marketing package.
 
-## Logistics
+This project builds a model that predicts whether a resale flat will **sell above the median price of comparable flats** (same town, same flat type, same quarter). It then turns that prediction into a decision rule that keeps the agency's business cost as low as possible.
 
-| Item | Detail |
-|---|---|
-| Group size | 2 |
-| Format | 15-minute live presentation in English, via Zoom |
-| Slide limit | **6 slides maximum** |
-| Grading | Based **only** on the presentation. Expect many questions. |
-| Schedule | Presentation slots (after Quiz 2) will be released in Week 13 |
+A missed premium flat and a wrongly flagged flat don't cost the same:
+- **Missed premium flat (false negative):** the agency loses commission on a high-value sale. Cost = 5.
+- **Wrongly flagged flat (false positive):** the agency wastes some marketing spend. Cost = 1.
 
----
+The models are therefore judged on **cost per listing**, `(5·FN + 1·FP) / n`, not just accuracy. The 5:1 ratio is the team's assumption.
 
-## Required Components
+## Data
+- **Source:** HDB resale flat prices, Jan 2017 to Nov 2026, from [data.gov.sg](https://beta.data.gov.sg/datasets) (`resaleprice.csv`), 239,015 transactions
+- **Target:** `premium = 1` if the flat sold above the median price of comparable flats, otherwise 0. About 49% of flats are positive. Comparing against similar flats keeps the classes balanced and stays meaningful as prices rise over time.
+- **Preparation:** no missing values. The only processing was parsing remaining lease and storey range.
+- **Split by time,** to mimic predicting future listings: train 2017–2023, validation 2024, test 2025–2026.
 
-### 1. Problem framing and evaluation loss
-- [x] Pick a **classification** problem with a clear real-world use.
-- [x] Explain **how the predictions are used**. We can define our own setting.
-- [x] Define a **customized evaluation loss** that **deviates from misclassification loss**, based on the context. For example, false negatives and false positives have different costs.
+## Approach
+1. **Compare an interpretable model with a high-performance one**
+   - LASSO logistic regression (glassbox): sparse, readable coefficients
+   - Gradient boosting (blackbox): captures non-linear effects and interactions
+2. **Test two training losses for each model,** L2 (squared error) and binomial deviance (log loss). Each version is tuned separately on validation AUC.
+3. **Select the final model** by validation AUC.
+4. **Set the decision threshold** at the probability cut-off that minimises cost per listing, instead of the default 0.5.
+5. **Check calibration** with reliability diagrams and expected calibration error (ECE), so the predicted probabilities can be trusted as probabilities. Apply Platt scaling where needed.
+6. **Explain the predictions** with Tree SHAP: global feature effects plus local explanations for individual listings.
 
-### 2. Models: interpretability vs. performance
-- [x] Implement **at least one glassbox model**. Course options: LASSO logistic regression, shallow tree, EBM, FIGS.
-- [x] Implement **at least one blackbox model**. Course options: random forest, extra trees, gradient boost.
+## Results
 
-### 3. Training losses: two versions per model
-- [x] Train **each model in two versions**:
-  - **L2 loss**
-  - **Another surrogate loss**, such as binomial deviance, hinge, or exponential
-- [x] **Tune the hyperparameters separately** for each version.
-
-### 4. Model selection
-- [x] Compare **all** model versions using **validation AUC**, not training loss.
-- [x] Make and justify a decision on the final model.
-
-### 5. Threshold selection
-- [x] For the chosen model, **select the classification threshold that minimizes the evaluation loss** from step 1.
-
-### 6. Calibration
-- [x] Check whether the models are calibrated, using bin evaluation, a reliability diagram, and ECE.
-- [x] If they are not calibrated, adjust the probability predictions, for example with Platt scaling.
-
-### 7. Interpretability with SHAP
-- [x] Apply **Tree SHAP to a tree-based blackbox model**. This is required **even if the final chosen model is glassbox**.
-- [x] Show both **local SHAP** (an individual prediction) and **global SHAP** (overall feature effects).
-
----
-
-## Dataset Guidance
-
-**Sources**
-- Kaggle: https://www.kaggle.com/. Prefer datasets with **high usability ratings**.
-- data.gov.sg: https://beta.data.gov.sg/datasets. Singapore-related datasets are encouraged.
-
-**Choose carefully and avoid:**
-- Severe class imbalance
-- Very large datasets
-- Heavy data cleaning
-- Lots of missing data
-
-**Do not copy Kaggle example notebooks.** It will hurt the grade, and it is detectable when teams share similar mistakes or code.
-
----
-
-## Common Pitfalls
-
-- **Unclear use of predictions.** Always state how the predictions drive a decision. This is what motivates the customized loss.
-- **Leaving the threshold at 0.5.** Tune the threshold to minimize the customized evaluation loss.
-- **Near-perfect prediction.** If results are almost perfect, consider removing some features to make the task harder.
-- **Overfitting the validation set.** Don't over-tune or try too many models. Think more, try less.
-
----
-
-## Suggested Workflow
-
-1. Choose a dataset and define the decision context and evaluation loss.
-2. Split the data into train, validation, and test sets.
-3. Build the models: glassbox and blackbox, each with an L2 version and a surrogate-loss version, tuned separately.
-4. Compare all versions on validation AUC and choose the final model.
-5. Tune the threshold of the chosen model to minimize the evaluation loss.
-6. Check calibration and apply Platt scaling if needed.
-7. Run Tree SHAP on a tree-based blackbox model, with local and global views.
-8. Build the presentation (6 slides or fewer) and prepare for Q&A.
-
----
-
-## Team Decisions
-
-| Decision | Choice | Rationale |
-|---|---|---|
-| Dataset | HDB resale flat prices, Jan 2017 to Nov 2026 (data.gov.sg), `resaleprice.csv`. 239,015 rows used. | Singapore data, no missing values, no cleaning beyond parsing lease and storey. |
-| Target / classes | `premium` = 1 if the flat sold above the median price of comparable flats (same town, flat type and quarter), else 0. 49% positive. | Balanced by construction, robust to rising prices, and not near-perfectly predictable (a fixed price cutoff gave AUC 0.99). |
-| Decision context | A property agency scores each new listing; flagged listings get a senior agent and a paid marketing package. | States how the prediction drives a decision before the price is known. |
-| Evaluation loss (cost matrix) | FN = 5, FP = 1, correct = 0. Loss = (5·FN + 1·FP) / n. | A missed premium flat loses commission; a wrongly flagged flat only wastes marketing spend. The 5:1 ratio is our assumption. |
-| Glassbox model(s) | LASSO: L2 loss (α = 0.0001) and L1 logistic (C = 0.3). | Sparse, readable coefficients. |
-| Blackbox model(s) | Gradient boosting (`HistGradientBoosting`): L2 loss and deviance, both learning rate 0.15, 31 leaves. | Tree-based, so Tree SHAP applies. |
-| Surrogate loss(es) | Binomial deviance (log loss), alongside L2. | Tuned separately per version, 4 settings each, on validation AUC. |
-| Final model | Gradient boost with deviance loss. Validation AUC 0.907, test AUC 0.896. | Highest validation AUC and best-calibrated raw scores (validation ECE 0.015), so no Platt scaling applied. |
-| Chosen threshold | 0.16 (theory: 1/(1+5) = 0.167). | Minimises the evaluation loss on validation. Test cost per listing 0.361, against 0.600 at 0.5. |
-
-## Results at a glance
-
-| Model version | Type | Train AUC | Valid AUC | Test AUC | Test ECE raw | Test ECE after Platt |
+| Model | Type | Train AUC | Valid AUC | Test AUC | Test ECE (raw) | Test ECE (after Platt) |
 |---|---|---|---|---|---|---|
 | LASSO, L2 loss | Glassbox | 0.817 | 0.841 | 0.850 | 0.050 | 0.017 |
 | LASSO logistic, deviance | Glassbox | 0.820 | 0.844 | 0.852 | 0.027 | 0.016 |
 | Gradient boost, L2 loss | Blackbox | 0.922 | 0.906 | 0.895 | 0.018 | 0.030 |
-| Gradient boost, deviance (final) | Blackbox | 0.921 | 0.907 | 0.896 | 0.017 | 0.015 |
+| **Gradient boost, deviance (final)** | Blackbox | 0.921 | **0.907** | **0.896** | 0.017 | 0.015 |
 
-Split by time: train 2017 to 2023, validation 2024, test 2025 to 2026.
+**Key findings**
+- **Gradient boosting with deviance loss** gave the best ranking performance (validation AUC 0.907, test AUC 0.896). Its raw scores were already well calibrated (validation ECE 0.015), so it needed no Platt scaling.
+- **Flagging at a 0.16 threshold** instead of 0.5 cut the cost per listing on the test set from 0.600 to **0.361, about 40% lower**. That is close to the theoretical optimum of 1/(1+5) ≈ 0.167 for a 5:1 cost ratio.
+- **The glassbox LASSO** scored around 0.05 lower on AUC. It is still a readable alternative when the agency needs to explain why a listing was flagged.
 
 ## Reproducing
-
-```
+```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python project2_analysis.py
 ```
-
-The script takes about two minutes and writes the charts to `figures/` and the tables to `results/` (`summary.json` holds every number quoted above).
+The script takes about two minutes. It writes charts to `figures/` and tables to `results/`. `summary.json` holds every number quoted above.
